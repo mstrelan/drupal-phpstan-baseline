@@ -164,6 +164,7 @@ footer { color: var(--text-muted); font-size: 12px; }
         <option value="all">All time</option>
         <option value="2">Last 2 years</option>
         <option value="1">Last 12 months</option>
+        <option value="30d">Last 30 days</option>
       </select>
     </label>
     <div class="seg" role="group" aria-label="Theme">
@@ -596,9 +597,19 @@ footer { color: var(--text-muted); font-size: 12px; }
   setTheme(document.documentElement.getAttribute('data-theme') || 'auto', false);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
   document.getElementById('threshold').oninput = e => { state.threshold = Math.max(1, +e.target.value || 1); render(); };
-  document.getElementById('range').onchange = e => {
-    const end = Date.parse(D.generated);
-    state.zoom = e.target.value === 'all' ? [all[0].t, end] : [end - (+e.target.value) * 365 * 864e5, end];
+  const rangeSel = document.getElementById('range');
+  function applyRange() {
+    const end = Date.parse(D.generated), v = rangeSel.value;
+    const days = v === 'all' ? null : v === '30d' ? 30 : +v * 365;
+    state.zoom = days == null ? [all[0].t, end] : [end - days * 864e5, end];
+  }
+  rangeSel.onchange = () => {
+    applyRange();
+    try {
+      const u = new URL(location.href);
+      rangeSel.value === 'all' ? u.searchParams.delete('range') : u.searchParams.set('range', rangeSel.value);
+      history.replaceState(null, '', u);
+    } catch (e) {}
     render();
   };
   document.getElementById('tblMore').onclick = () => { state.tableExpanded = !state.tableExpanded; renderTable(); };
@@ -782,6 +793,7 @@ footer { color: var(--text-muted); font-size: 12px; }
     const q = new URLSearchParams(location.search);
     if (q.has('path')) { pathSel.value = q.get('path'); if (pathSel.value !== q.get('path')) pathSel.add(new Option(q.get('path'), q.get('path'), true, true)); }
     pathText.value = q.get('q') || '';
+    if (q.has('range')) { rangeSel.value = q.get('range'); if (rangeSel.value === q.get('range')) applyRange(); else rangeSel.value = 'all'; }
   }
   applyFilter();
 })();
