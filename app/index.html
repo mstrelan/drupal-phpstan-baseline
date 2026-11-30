@@ -155,6 +155,7 @@ footer { color: var(--text-muted); font-size: 12px; }
       <select id="pathSel" style="max-width:240px"></select>
     </label>
     <label>Path contains <input type="search" id="pathText" placeholder="e.g. Plugin/views" style="font:inherit;color:var(--text-primary);background:var(--surface-1);border:1px solid var(--border);border-radius:6px;padding:3px 6px;width:150px"></label>
+    <button id="pathReset" class="more" hidden>Reset</button>
   </div>
 
   <div class="tiles" id="tiles"></div>
@@ -816,6 +817,7 @@ footer { color: var(--text-muted); font-size: 12px; }
 
   function applyFilter() {
     const prefix = pathSel.value, text = pathText.value.trim().toLowerCase();
+    document.getElementById('pathReset').hidden = !prefix && !text;
     pm = null;
     if (prefix || text) {
       pm = new Uint8Array(P.length);
@@ -835,6 +837,7 @@ footer { color: var(--text-muted); font-size: 12px; }
       pm ? `Violations in the baseline: ${[prefix, text && `contains "${text}"`].filter(Boolean).join(', ')}` : 'Violations in the baseline';
     renderTiles(); render(); computeIds(); renderIds();
   }
+  document.getElementById('pathReset').onclick = () => { pathSel.value = ''; pathText.value = ''; applyFilter(); };
   pathSel.onchange = applyFilter;
   pathText.oninput = applyFilter;
   {
