@@ -194,7 +194,7 @@ footer { color: var(--text-muted); font-size: 12px; }
 
   <div class="card">
     <h2>Change per commit</h2>
-    <p class="hint">Each bar is one commit that touched the baseline. Axis clipped at ±1,000; larger bars are labelled. Zoom with the slider under the top chart or <span class="zoomKey">Ctrl</span> + scroll on either chart; both stay in sync.</p>
+    <p class="hint">Each bar is one commit that touched the baseline. Non-linear axis: the gridlines get further apart in value as they go out (±50, 100, 500), so small and large changes are both visible. Bars past ±500 are clipped and labelled. Zoom with the slider under the top chart or <span class="zoomKey">Ctrl</span> + scroll on either chart; both stay in sync.</p>
     <div id="delta"></div>
   </div>
 
@@ -326,7 +326,14 @@ footer { color: var(--text-muted); font-size: 12px; }
 
   const state = { selected: null, scale: 'linear', threshold: 100, zoom: [null, null], sort: { key: 'delta', dir: -1 } };
 
-  const DELTA_CLIP = 1000;
+  // Delta bars use a piecewise-linear scale: each gridline is one stop, bars are linear between stops.
+  // Gentler than a log axis, but a huge jump no longer flattens everything else.
+  const D_STOPS = [0, 50, 100, 500]; // bars beyond the last stop are clipped and labelled
+  const dScale = d => {
+    const a = Math.abs(d); let k = 1;
+    while (k < D_STOPS.length - 1 && a > D_STOPS[k]) k++;
+    return Math.sign(d) * (k - 1 + Math.min(1, (a - D_STOPS[k - 1]) / (D_STOPS[k] - D_STOPS[k - 1])));
+  };
   const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
   // Tiles
@@ -500,6 +507,7 @@ footer { color: var(--text-muted); font-size: 12px; }
       ],
     }, { replaceMerge: ['series'] });
 
+    const dMax = Math.max(1, Math.ceil(Math.max(...commits.map(c => Math.abs(dScale(c.delta))))));
     deltaChart.setOption({
       animation: false,
       grid: { left: 60, right: 24, top: 10, bottom: 28 },
@@ -508,16 +516,17 @@ footer { color: var(--text-muted); font-size: 12px; }
         formatter: ps => { const i = ps[0].data.i; return tooltipHtml(commits[i], i); },
       },
       xAxis: { type: 'time', ...axisCommon, splitLine: { show: false } },
-      // Clip the axis so a couple of huge jumps don't flatten everything; clipped bars get a value label.
-      yAxis: { type: 'value', ...axisCommon, min: -DELTA_CLIP, max: DELTA_CLIP, axisLabel: { color: text2, formatter: v => sgn(v) } },
+      yAxis: { type: 'value', ...axisCommon, min: -dMax, max: dMax, interval: 1, axisLabel: { color: text2, formatter: v => v === 0 ? '0' : sgn(Math.sign(v) * D_STOPS[Math.abs(v)]) } },
       dataZoom: [{ type: 'inside', xAxisIndex: 0, startValue: zoomStart, endValue: zoomEnd, filterMode: 'none', zoomOnMouseWheel: true }],
       series: [{
         id: 'd', type: 'bar', barMaxWidth: 6, barMinHeight: 1, cursor: 'pointer',
+        // A clipped bar's label sits to its right; flip it to the left when it would run off the chart.
+        labelLayout: p => p.labelRect.x + p.labelRect.width > deltaChart.getWidth() - 4 ? { x: p.rect.x - 4, align: 'right' } : {},
         data: commits.map((c, i) => {
-          const d = c.delta, clipped = Math.abs(d) > DELTA_CLIP;
-          return { value: [c.t, Math.max(-DELTA_CLIP, Math.min(DELTA_CLIP, d))], i,
+          const d = c.delta;
+          return { value: [c.t, dScale(d)], i,
             itemStyle: { color: d >= 0 ? up : down, borderRadius: d >= 0 ? [2, 2, 0, 0] : [0, 0, 2, 2] },
-            label: clipped ? { show: true, formatter: sgn(d), color: text2, fontSize: 11, position: d > 0 ? 'insideTopLeft' : 'insideBottomLeft', offset: [6, 0] } : undefined };
+            label: Math.abs(d) > D_STOPS[D_STOPS.length - 1] ? { show: true, formatter: sgn(d), color: text2, fontSize: 11, position: d > 0 ? 'insideTopLeft' : 'insideBottomLeft', offset: [6, 0] } : undefined };
         }),
       }],
     }, { replaceMerge: ['series'] });
