@@ -107,6 +107,12 @@ h1 { font-size: 20px; margin: 0 0 4px; font-weight: 650; }
 .detail .nav button { font: inherit; font-size: 13px; color: var(--text-secondary); background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; cursor: pointer; }
 .detail .nav button:disabled { opacity: .4; cursor: default; }
 .detail .nav .pos { margin: 0 4px; font-variant-numeric: tabular-nums; }
+.detail .nav .help { border-radius: 50%; width: 20px; height: 20px; padding: 0; font-size: 12px; line-height: 1; color: var(--text-muted); background: none; margin-left: 4px; }
+.detail .nav .help:hover, .detail .nav .help:focus-visible { color: var(--text-primary); }
+.detail .helpbox { display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 10; width: max-content; padding: 8px 10px; font-size: 12px; color: var(--text-secondary); background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+.detail .help:hover + .helpbox, .detail .help:focus + .helpbox { display: block; }
+.detail .helpbox div { display: flex; justify-content: space-between; gap: 16px; padding: 1px 0; }
+.detail .helpbox kbd { font: inherit; font-size: 11px; border: 1px solid var(--border); border-radius: 3px; padding: 0 4px; color: var(--text-primary); }
 .detail .nav .close { border: 0; background: none; font-size: 18px; line-height: 1; color: var(--text-muted); padding: 2px 6px; }
 .detail .meta:first-of-type { padding-right: 260px; }
 @media (max-width: 640px) { .detail .nav { position: static; justify-content: flex-end; margin-bottom: 4px; } .detail .meta:first-of-type { padding-right: 0; } }
@@ -357,9 +363,17 @@ footer { color: var(--text-muted); font-size: 12px; }
     const chips = (label, list) => list.length ? `<div class="chips"><b>${label}</b>${list.map(([k, v]) => `<span class="chip">${sgn(v)} ${esc(k)}</span>`).join('')}</div>` : '';
     el.innerHTML = `
       <div class="nav">
-        <button data-step="-1" ${i === 0 ? 'disabled' : ''} title="Previous commit (←)">‹ Prev</button>
+        <button data-flag="-1" ${findFlagged(i, -1) < 0 ? 'disabled' : ''} title="Previous flagged commit (←)" aria-label="Previous flagged commit">«</button>
+        <button data-step="-1" ${i === 0 ? 'disabled' : ''} title="Previous commit (Shift+←)">‹</button>
         <span class="pos">${fmt(i + 1)} of ${fmt(commits.length)}</span>
-        <button data-step="1" ${i === commits.length - 1 ? 'disabled' : ''} title="Next commit (→)">Next ›</button>
+        <button data-step="1" ${i === commits.length - 1 ? 'disabled' : ''} title="Next commit (Shift+→)">›</button>
+        <button data-flag="1" ${findFlagged(i, 1) < 0 ? 'disabled' : ''} title="Next flagged commit (→)" aria-label="Next flagged commit">»</button>
+        <button class="help" aria-label="Keyboard shortcuts" aria-describedby="helpbox">?</button>
+        <div class="helpbox" id="helpbox" role="tooltip">
+          <div><span>Previous / next flagged commit</span><span><kbd>←</kbd> <kbd>→</kbd></span></div>
+          <div><span>Previous / next commit</span><span><kbd>Shift</kbd>+<kbd>←</kbd> <kbd>→</kbd></span></div>
+          <div><span>Close details</span><kbd>Esc</kbd></div>
+        </div>
         <button class="close" aria-label="Close details" title="Close (Esc)">×</button>
       </div>
       <div class="meta">${day(c.t)} · ${esc(c.branch)} · level ${c.level} · ${c.format || '–'} baseline${c.type ? ` · ${esc(c.type)}` : ''}</div>
@@ -371,6 +385,7 @@ footer { color: var(--text-muted); font-size: 12px; }
       ${!c.byIdentifier.length && !c.byArea.length ? '<div class="meta">No breakdown for this commit (first commit or baseline format change).</div>' : ''}`;
     const wasHidden = el.hidden;
     el.hidden = false;
+    el.querySelectorAll('[data-flag]').forEach(b => b.onclick = () => jumpFlagged(+b.dataset.flag));
     el.querySelector('.close').onclick = closeDetail;
     el.querySelectorAll('[data-step]').forEach(b => b.onclick = () => stepDetail(+b.dataset.step));
     if (wasHidden) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -381,6 +396,17 @@ footer { color: var(--text-muted); font-size: 12px; }
   function stepDetail(n) {
     const j = state.selected + n;
     if (state.selected != null && j >= 0 && j < commits.length) showDetail(j);
+  }
+  // Flagged = change at or above the threshold (the big dots on the chart).
+  function findFlagged(from, dir) {
+    for (let j = from + dir; j >= 0 && j < commits.length; j += dir)
+      if (Math.abs(commits[j].delta) >= state.threshold) return j;
+    return -1;
+  }
+  function jumpFlagged(dir) {
+    if (state.selected == null) return;
+    const j = findFlagged(state.selected, dir);
+    if (j >= 0) showDetail(j);
   }
   // Ring around the selected commit on the main chart.
   function markSelected() {
@@ -398,8 +424,8 @@ footer { color: var(--text-muted); font-size: 12px; }
   addEventListener('keydown', e => {
     if (document.getElementById('detail').hidden || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.target.closest('input, select, textarea')) return;
-    if (e.key === 'ArrowLeft') { stepDetail(-1); e.preventDefault(); }
-    else if (e.key === 'ArrowRight') { stepDetail(1); e.preventDefault(); }
+    if (e.key === 'ArrowLeft') { e.shiftKey ? stepDetail(-1) : jumpFlagged(-1); e.preventDefault(); }
+    else if (e.key === 'ArrowRight') { e.shiftKey ? stepDetail(1) : jumpFlagged(1); e.preventDefault(); }
     else if (e.key === 'Escape') closeDetail();
   });
 
@@ -608,6 +634,8 @@ footer { color: var(--text-muted); font-size: 12px; }
     renderTable();
   });
   addEventListener('resize', () => { mainChart.resize(); deltaChart.resize(); });
+  // The flagged buttons depend on the threshold, so redraw the open panel when it changes.
+  document.getElementById('threshold').addEventListener('input', () => { if (state.selected != null) showDetail(state.selected); });
 
   document.getElementById('footer').innerHTML =
     `Source: <a href="https://github.com/drupal/drupal">github.com/drupal/drupal</a> <code>${esc(D.ref)}</code> at ${day(Date.parse(D.generated))}. ` +
