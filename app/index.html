@@ -250,6 +250,7 @@ footer { color: var(--text-muted); font-size: 12px; }
   // The commits being charted: all of them, or (with a path filter) those touching matching paths,
   // with totals, deltas and breakdowns recomputed from the per-path changes. See applyFilter().
   let commits = all;
+  let flaggedIdx = []; // indexes of the dots drawn on the main chart
   const fmt = n => n.toLocaleString('en');
   const sgn = n => (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n));
   const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
@@ -420,6 +421,7 @@ footer { color: var(--text-muted); font-size: 12px; }
     const s1 = css('--series-1'), up = css('--up'), down = css('--down'), tag = css('--tag');
     const line = commits.map((c, i) => [c.t, c.total, i]);
     const big = commits.map((c, i) => ({ c, i, d: c.delta })).filter(x => Math.abs(x.d) >= state.threshold);
+    flaggedIdx = big.map(x => x.i);
 
     const axisCommon = {
       axisLine: { lineStyle: { color: border } }, axisTick: { show: false },
@@ -461,7 +463,7 @@ footer { color: var(--text-muted); font-size: 12px; }
           },
         },
         {
-          id: 'big', type: 'scatter', symbolSize: 9, cursor: 'pointer', z: 5,
+          id: 'big', type: 'scatter', symbolSize: 11, cursor: 'pointer', z: 5,
           data: big.map(({ c, i, d }) => ({ value: [c.t, c.total, i], i, itemStyle: { color: d > 0 ? up : down, borderColor: surface, borderWidth: 2 } })),
         },
         {
@@ -538,9 +540,18 @@ footer { color: var(--text-muted); font-size: 12px; }
     while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (commits[mid].t <= t) lo = mid; else hi = mid; }
     return Math.abs(commits[hi].t - t) < Math.abs(commits[lo].t - t) ? hi : lo;
   };
+  const HIT_RADIUS = 18;
   mainChart.getZr().on('mousemove', e => { if (inPlot(e)) mainChart.getZr().setCursorStyle('pointer'); });
   mainChart.getZr().on('click', e => {
     if (!inPlot(e)) return;
+    // A flagged dot within reach wins over the commit nearest in time, so dots are easy to hit.
+    let best = -1, bestD = HIT_RADIUS;
+    for (const i of flaggedIdx) {
+      const [x, y] = mainChart.convertToPixel({ gridIndex: 0 }, [commits[i].t, commits[i].total]);
+      const d = Math.hypot(x - e.offsetX, y - e.offsetY);
+      if (d <= bestD) { best = i; bestD = d; }
+    }
+    if (best >= 0) return showDetail(best);
     const [t] = mainChart.convertFromPixel({ gridIndex: 0 }, [e.offsetX, e.offsetY]);
     showDetail(nearestCommit(t));
   });
