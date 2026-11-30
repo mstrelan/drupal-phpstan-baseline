@@ -357,7 +357,7 @@ footer { color: var(--text-muted); font-size: 12px; }
     `<b>${fmt(c.total)}</b> violations` +
     `<div style="opacity:.75">${day(c.t)} · ${esc(c.branch)} · level ${c.level}</div>`;
 
-  function showDetail(i) {
+  function showDetail(i, scroll = true) {
     state.selected = i;
     const c = commits[i], d = c.delta, el = document.getElementById('detail');
     const chips = (label, list) => list.length ? `<div class="chips"><b>${label}</b>${list.map(([k, v]) => `<span class="chip">${sgn(v)} ${esc(k)}</span>`).join('')}</div>` : '';
@@ -388,7 +388,7 @@ footer { color: var(--text-muted); font-size: 12px; }
     el.querySelectorAll('[data-flag]').forEach(b => b.onclick = () => jumpFlagged(+b.dataset.flag));
     el.querySelector('.close').onclick = closeDetail;
     el.querySelectorAll('[data-step]').forEach(b => b.onclick = () => stepDetail(+b.dataset.step));
-    if (wasHidden) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (wasHidden && scroll) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     markSelected();
     keepInView(c.t);
   }
@@ -812,6 +812,7 @@ footer { color: var(--text-muted); font-size: 12px; }
     pathText.value = q.get('q') || '';
   }
   applyFilter();
+  showDetail(commits.length - 1, false);
 })();
 </script>
 </body>
